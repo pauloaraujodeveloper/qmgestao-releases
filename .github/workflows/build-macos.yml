@@ -1,0 +1,41 @@
+name: Build macOS installers
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: packaging/v0.2.16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: packaging/v0.2.16/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Build DMG
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --config electron-builder-mac.yml --publish never
+      - name: Record checksum
+        run: shasum -a 256 release/*.dmg > release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qm-gestao-macos-${{ matrix.arch }}-0.2.16
+          path: |
+            packaging/v0.2.16/release/*.dmg
+            packaging/v0.2.16/release/SHA256SUMS.txt
+          retention-days: 7
+
