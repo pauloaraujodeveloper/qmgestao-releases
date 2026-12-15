@@ -18,14 +18,14 @@ jobs:
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
-        working-directory: packaging/v0.2.17
+        working-directory: packaging/v0.2.18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: packaging/v0.2.17/package-lock.json
+          cache-dependency-path: packaging/v0.2.18/package-lock.json
       - run: npm ci --no-audit --no-fund
       - name: Build DMG
         run: npx electron-builder --mac dmg --${{ matrix.arch }} --config electron-builder-mac.yml --publish never
@@ -33,9 +33,9 @@ jobs:
         run: shasum -a 256 release/*.dmg > release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: qm-gestao-macos-${{ matrix.arch }}-0.2.17
+          name: qm-gestao-macos-${{ matrix.arch }}-0.2.18
           path: |
-            packaging/v0.2.17/release/*.dmg
-            packaging/v0.2.17/release/SHA256SUMS.txt
+            packaging/v0.2.18/release/*.dmg
+            packaging/v0.2.18/release/SHA256SUMS.txt
           retention-days: 7
 
