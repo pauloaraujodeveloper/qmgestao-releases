@@ -1,0 +1,20 @@
+{
+  "name": "qm-gestao-mac-packaging",
+  "private": true,
+  "version": "0.2.17",
+  "description": "QM Confecções - Sistema de Gestão",
+  "main": "./out/main/index.js",
+  "author": "QM Confecções",
+  "homepage": "https://qmconfeccoes.com.br",
+  "qmApiUrl": "https://api-f28239-meu-projeto-e087.guaracloud.com",
+  "dependencies": {
+    "@hyzyla/pdfium": "3.0.1",
+    "electron-updater": "6.8.11",
+    "pdf-lib": "1.17.1"
+  },
+  "devDependencies": {
+    "@electron/fuses": "1.8.0",
+    "electron": "42.11.18",
+    "electron-builder": "26.15.0"
+  }
+}
