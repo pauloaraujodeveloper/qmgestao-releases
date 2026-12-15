@@ -49750,7 +49750,7 @@ Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 var D = (v) => new Decimal(v);
 var ZERO = new Decimal(0);
 var round2 = (v) => D(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-var lineTotal = (qty3, unitPrice) => round2(D(qty3).mul(unitPrice));
+var lineTotal = (qty2, unitPrice) => round2(D(qty2).mul(unitPrice));
 var discountFromPercent = (subtotal, percent2) => round2(D(subtotal).mul(percent2).div(100));
 function documentTotals(lines, discount) {
   const subtotal = lines.reduce((acc, l) => acc.plus(l), ZERO);
@@ -50134,6 +50134,8 @@ table.items td{overflow-wrap:anywhere;padding:8px;border-bottom:1px solid #e4e8f
 table.items tr{break-inside:avoid}
 .r{text-align:right;white-space:nowrap}
 .sub{display:block;color:#5b6682;font-size:8pt;margin-top:2px}
+.prod{display:block;margin-top:4px;padding:4px 8px;background:#f1f4fa;border-left:3px solid #1f5fe0;font-size:8.5pt}
+.banner{margin:10px 0 0;padding:6px 12px;border:2px solid #c0262d;color:#c0262d;font-weight:800;letter-spacing:.12em;text-align:center;border-radius:6px}
 .totals{margin:12px 0 0 auto;width:55%;break-inside:avoid}
 .totals div{display:flex;justify-content:space-between;padding:4px 8px}
 .totals .grand{margin-top:6px;padding:10px 12px;background:#0b1530;color:#fff;border-radius:8px;font-weight:800;font-size:12pt}
@@ -50149,7 +50151,7 @@ table.items tr{break-inside:avoid}
 function renderQuoteHtml(q, opts = {}) {
   const rows = q.items.map(
     (i3) => `<tr>
-  <td>${esc(i3.description)}${i3.code ? `<span class="sub">Cód. ${esc(i3.code)}</span>` : ""}</td>
+  <td>${esc(i3.description)}${i3.code ? `<span class="sub">Cód. ${esc(i3.code)}</span>` : ""}${opts.showProductionNotes && i3.productionNotes ? `<span class="prod">${multiline(i3.productionNotes)}</span>` : ""}</td>
   <td class="r">${qty(i3.quantity)} ${esc(i3.unit)}</td>
   <td class="r">${formatBRL(i3.unitPrice)}</td>
   <td class="r"><strong>${formatBRL(i3.lineTotal)}</strong></td>
@@ -50160,16 +50162,17 @@ function renderQuoteHtml(q, opts = {}) {
   const co = q.company;
   const footer = [co.legalName ?? co.name, co.document && `CNPJ ${co.document}`, co.phone, co.email, co.address].filter(Boolean).map(esc).join(" · ");
   return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="qm-template" content="${QUOTE_TEMPLATE_VERSION}"><title>Orçamento ${esc(q.number ?? "")}</title><style>${CSS$1}</style></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="qm-template" content="${esc(opts.templateVersion ?? QUOTE_TEMPLATE_VERSION)}"><title>${opts.kind === "order" ? "Pedido" : "Orçamento"} ${esc(q.number ?? "")}</title><style>${CSS$1}</style></head>
 <body><div class="doc${q.deliveryNotice ? " with-approval" : ""}">
 <div class="head">
   <img class="logo" alt="${esc(co.name)}" src="data:image/png;base64,${LOGO_PNG_BASE64}">
   <div class="title">
-    <h1>ORÇAMENTO</h1>
+    <h1>${opts.kind === "order" ? "PEDIDO" : "ORÇAMENTO"}</h1>
     <p class="num">${q.number ? `Nº ${esc(q.number)}${q.version > 1 ? ` · v${q.version}` : ""}` : "Nº gerado ao emitir"}</p>
-    <p>${q.issuedAt ? `Emitido em ${formatDate(q.issuedAt)}` : opts.preview ? "Prévia" : ""}${q.validUntil ? ` · Válido até ${day$1(q.validUntil)}` : ""}</p>
+    <p>${opts.documentMeta ? esc(opts.documentMeta) : `${q.issuedAt ? `Emitido em ${formatDate(q.issuedAt)}` : opts.preview ? "Prévia" : ""}${q.validUntil ? ` · Válido até ${day$1(q.validUntil)}` : ""}`}</p>
   </div>
 </div>
+${opts.banner ? `<div class="banner">${esc(opts.banner)}</div>` : ""}
 <div class="grid">
   <div class="box"><p class="label">Cliente</p><p class="name">${esc(q.customer.name)}</p>
     ${q.customer.document ? `<p>${esc(q.customer.document)}</p>` : ""}${q.customer.phone ? `<p>${esc(q.customer.phone)}</p>` : ""}${q.customer.email ? `<p>${esc(q.customer.email)}</p>` : ""}</div>
@@ -50197,105 +50200,48 @@ ${q.notes || q.deliveryNotice ? `<div class="box notes"><p class="label">Observa
 </div>
 <div${q.deliveryNotice ? ' class="document-end"' : ""}>
 ${q.deliveryNotice ? `<div class="approval"><div class="signature">Assinatura do cliente</div></div>` : ""}
-<div class="foot">${footer}</div>
+<div class="foot">${footer}${opts.footerExtra ? `<br>${esc(opts.footerExtra)}` : ""}</div>
 </div>
 </div></body></html>`;
 }
-var ORDER_SLIP_TEMPLATE_VERSION = "order-slip-v4";
-var qty2 = (v) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-var multiline2 = (v) => esc(v).replace(/\r?\n/g, "<br>");
+var ORDER_SLIP_TEMPLATE_VERSION = "order-slip-v5";
 var day2 = (iso) => formatDate(`${iso}T12:00:00Z`);
 var weekday = (iso) => {
   const w = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "America/Sao_Paulo" }).format(/* @__PURE__ */ new Date(`${iso}T12:00:00Z`));
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
-var CSS2 = `
-@font-face{font-family:'QM';src:url(data:font/woff2;base64,${FONT_WOFF2_BASE64}) format('woff2');font-weight:100 900;font-style:normal}
-@page{size:A4;margin:14mm 14mm 16mm}
-*{box-sizing:border-box}
-html,body{margin:0;padding:0}
-body{font-family:'QM','Montserrat',Arial,sans-serif;font-size:9.5pt;line-height:1.45;color:#0f1b3d;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:12px;border-bottom:2px solid #1f5fe0}
-.logo{display:block;width:24mm;height:auto;flex:none}
-.title{text-align:right}
-.title h1{margin:0;font-size:17pt;letter-spacing:.06em;font-weight:800;color:#0b1530}
-.title p{margin:2px 0 0;color:#5b6682;font-size:8.5pt}
-.title .num{font-size:11pt;font-weight:700;color:#1f5fe0}
-.altered{margin:10px 0 0;padding:6px 12px;border:2px solid #c0262d;color:#c0262d;font-weight:800;letter-spacing:.12em;text-align:center;border-radius:6px}
-.canceled{border-color:#5b6682;color:#5b6682}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
-.box{border:1px solid #e4e8f1;border-radius:8px;padding:10px 12px;break-inside:avoid}
-.label{font-size:7pt;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5b6682;margin:0 0 3px}
-.box p{margin:0;overflow-wrap:anywhere}
-.box .name{font-weight:700;font-size:10.5pt}
-table.items{width:100%;border-collapse:collapse;margin-top:16px}
-table.items thead{display:table-header-group}
-table.items th{font-size:7.5pt;letter-spacing:.08em;text-transform:uppercase;color:#5b6682;text-align:left;padding:7px 8px;border-bottom:1.5px solid #0f1b3d}
-table.items td{overflow-wrap:anywhere;padding:8px;border-bottom:1px solid #e4e8f1;vertical-align:top}
-table.items tr{break-inside:avoid}
-.r{text-align:right;white-space:nowrap}
-.sub{display:block;color:#5b6682;font-size:8pt;margin-top:2px}
-.prod{display:block;margin-top:4px;padding:4px 8px;background:#f1f4fa;border-left:3px solid #1f5fe0;font-size:8.5pt}
-.tail{break-inside:avoid;page-break-inside:avoid}
-.totals{margin:12px 0 0 auto;width:55%;break-inside:avoid}
-.totals div{display:flex;justify-content:space-between;padding:4px 8px}
-.totals .grand{margin-top:6px;padding:10px 12px;background:#0b1530;color:#fff;border-radius:8px;font-weight:800;font-size:12pt}
-.terms{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
-.notes{margin-top:12px}
-.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
-.sign div{border:1px solid #8794b3;border-radius:6px;height:50px;padding:5px 8px;font-size:7pt;font-weight:700;letter-spacing:.1em;color:#5b6682}
-.foot{margin-top:22px;padding-top:8px;border-top:1px solid #e4e8f1;font-size:7.5pt;color:#5b6682;text-align:center}
-`;
 function renderOrderSlipHtml(o2) {
-  const rows = o2.items.map(
-    (i3) => `<tr>
-  <td>${esc(i3.description)}${i3.code ? `<span class="sub">Cód. ${esc(i3.code)}</span>` : ""}${i3.productionNotes ? `<span class="prod">${multiline2(i3.productionNotes)}</span>` : ""}</td>
-  <td class="r">${qty2(i3.quantity)} ${esc(i3.unit)}</td>
-  <td class="r">${formatBRL(i3.unitPrice)}</td>
-  <td class="r"><strong>${formatBRL(i3.lineTotal)}</strong></td>
-</tr>`
-  ).join("");
-  const hasDiscount = Number(o2.totals.discountValue) > 0;
-  const printLine = o2.print ? `Impresso em ${formatDateTime(o2.print.at).replace(",", " às")} por ${esc(o2.print.by)} · ${o2.print.number === 1 ? "1ª impressão" : `reimpressão (${o2.print.number}ª via)`}` : "";
-  const footer = [o2.company.legalName ?? o2.company.name, o2.company.document && `CNPJ ${o2.company.document}`, o2.company.phone, o2.company.email, o2.company.address].filter(Boolean).map(esc).join(" · ");
-  return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="qm-template" content="${ORDER_SLIP_TEMPLATE_VERSION}"><title>Pedido ${esc(o2.number)}</title><style>${CSS2}</style></head>
-<body>
-<div class="head">
-  <img class="logo" alt="${esc(o2.company.name)}" src="data:image/png;base64,${LOGO_PNG_BASE64}">
-  <div class="title"><h1>PEDIDO</h1><p class="num">Nº ${esc(o2.number)}</p><p>VIA DA PRODUÇÃO · Aprovado em ${formatDate(o2.approvedAt)}</p></div>
-</div>
-${o2.status === "CANCELED" ? '<p class="altered canceled">PEDIDO CANCELADO</p>' : o2.altered ? '<p class="altered">ALTERADO — SUBSTITUI A VIA ANTERIOR</p>' : ""}
-<div class="grid">
-  <div class="box"><p class="label">Cliente</p><p class="name">${esc(o2.customer.name)}</p>${o2.customer.document ? `<p>${esc(o2.customer.document)}</p>` : ""}${o2.customer.phone ? `<p>${esc(o2.customer.phone)}</p>` : ""}</div>
-  <div class="box"><p class="label">Vendedor(a)</p><p class="name">${esc(o2.seller.name)}</p></div>
-</div>
-<table class="items">
-  <thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Unit.</th><th class="r">Total</th></tr></thead>
-  <tbody>${rows}</tbody>
-</table>
-<div class="tail">
-  <div class="totals">
-    <div><span>Subtotal</span><span>${formatBRL(o2.totals.subtotal)}</span></div>
-    ${hasDiscount ? `<div><span>Desconto</span><span>− ${formatBRL(o2.totals.discountValue)}</span></div>` : ""}
-  ${o2.totals.freightValue != null ? `<div><span>Frete</span><span>${formatBRL(o2.totals.freightValue)}</span></div>` : ""}
-    <div class="grand"><span>Total</span><span>${formatBRL(o2.totals.total)}</span></div>
-  </div>
-  <div class="terms">
-    <div class="box"><p class="label">Prazo de produção</p><p>${o2.deliveryDate ? `${day2(o2.deliveryDate)} · ${weekday(o2.deliveryDate)}` : "A combinar"}</p></div>
-    <div class="box"><p class="label">Pagamento</p><p>${esc(o2.paymentTerms ?? "A combinar")}</p></div>
-  </div>
-  ${o2.notes ? `<div class="box notes"><p class="label">Observações</p><p>${multiline2(o2.notes)}</p></div>` : ""}
-  <div class="sign"><div>CORTE</div><div>COSTURA E BORDADO</div><div>CONFERÊNCIA E EMBALAGEM</div></div>
-  <div class="foot">${footer}${printLine ? `<br>${printLine}` : ""}</div>
-</div>
-</body></html>`;
+  const subtotal = Number(o2.totals.subtotal);
+  const discountPct = subtotal > 0 ? (Number(o2.totals.discountValue) / subtotal * 100).toFixed(4) : "0.0000";
+  const printLine = o2.print ? `Impresso em ${formatDateTime(o2.print.at).replace(",", " às")} por ${o2.print.by} · ${o2.print.number === 1 ? "1ª impressão" : `reimpressão (${o2.print.number}ª via)`}` : void 0;
+  return renderQuoteHtml({
+    number: o2.number,
+    version: 1,
+    issuedAt: o2.approvedAt,
+    company: o2.company,
+    seller: { name: o2.seller.name, phone: null },
+    customer: { ...o2.customer, email: null },
+    items: o2.items,
+    totals: { ...o2.totals, discountPct },
+    validUntil: null,
+    deliveryTerm: o2.deliveryDate ? `${day2(o2.deliveryDate)} · ${weekday(o2.deliveryDate)}` : "A combinar",
+    deliveryNotice: QUOTE_DELIVERY_NOTICE,
+    paymentTerms: o2.paymentTerms,
+    notes: o2.notes
+  }, {
+    kind: "order",
+    templateVersion: ORDER_SLIP_TEMPLATE_VERSION,
+    documentMeta: `VIA DA PRODUÇÃO · Aprovado em ${formatDate(o2.approvedAt)}`,
+    banner: o2.status === "CANCELED" ? "PEDIDO CANCELADO" : o2.altered ? "ALTERADO — SUBSTITUI A VIA ANTERIOR" : void 0,
+    showProductionNotes: true,
+    footerExtra: printLine
+  });
 }
 var CLOSING_TEMPLATE_VERSION = "closing-v1";
 var day3 = (iso) => formatDate(iso);
 var pct$1 = (v) => `${Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
 var signed = (v) => Number(v) < 0 ? `− ${formatBRL(Math.abs(Number(v)))}` : formatBRL(v);
-var CSS3 = `
+var CSS2 = `
 @font-face{font-family:'QM';src:url(data:font/woff2;base64,${FONT_WOFF2_BASE64}) format('woff2');font-weight:100 900;font-style:normal}
 @page{size:A4;margin:13mm 13mm 15mm}
 *{box-sizing:border-box}
@@ -50341,7 +50287,7 @@ ${rows ? `<table><thead><tr><th>Pedido</th><th>Cliente</th><th>${c.criterion ===
 ${adj ? `<div class="adj"><strong>Ajustes</strong>${adj}</div>` : ""}</section>`;
   }).join("");
   return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="qm-template" content="${CLOSING_TEMPLATE_VERSION}"><title>Fechamento ${esc(c.periodLabel)}</title><style>${CSS3}</style></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="qm-template" content="${CLOSING_TEMPLATE_VERSION}"><title>Fechamento ${esc(c.periodLabel)}</title><style>${CSS2}</style></head>
 <body>
 <div class="head">
   <img class="logo" alt="${esc(c.company.name)}" src="data:image/png;base64,${LOGO_PNG_BASE64}">
