@@ -168,7 +168,7 @@ function multiply(a, b) {
   ];
 }
 const translate = (m, x, y) => multiply(m, [1, 0, 0, 1, x, y]);
-const pdfNumber = (n) => Number(n.toFixed(9)).toFixed(9).replace(/\.?0+$/, "") || "0";
+const pdfNumber = (n) => n.toFixed(9).replace(/\.?0+$/, "");
 const invalid = () => new Error("Não foi possível converter as letras do PDF em curvas.");
 function loadType3(font) {
   const matrix = font.lookup(name("FontMatrix"), pdfLib.PDFArray).asArray().map((n) => {
@@ -264,7 +264,7 @@ async function outlinePdf(bytes) {
   for (const page of source.getPages()) {
     const resources = page.node.Resources();
     const fontDict = resources?.lookupMaybe(name("Font"), pdfLib.PDFDict);
-    if (!fontDict) continue;
+    if (!resources || !fontDict) continue;
     const fonts = /* @__PURE__ */ new Map();
     for (const key of fontDict.keys()) {
       const font = fontDict.lookup(key, pdfLib.PDFDict);
