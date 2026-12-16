@@ -26,8 +26,8 @@ function newerVersion(tag2, installed) {
 function macReleaseAvailable(release, installed, arch) {
   const tag2 = release.tag_name;
   if (!tag2 || !newerVersion(tag2, installed) || arch !== "x64" && arch !== "arm64") return false;
-  const name = `QM-Gestao-${tag2.replace(/^v/, "")}-${arch}.dmg`;
-  return release.assets?.some((asset) => asset.name === name) ?? false;
+  const name2 = `QM-Gestao-${tag2.replace(/^v/, "")}-${arch}.dmg`;
+  return release.assets?.some((asset) => asset.name === name2) ?? false;
 }
 const { autoUpdater } = electronUpdater;
 const RELEASES = "https://github.com/pauloaraujodeveloper/qmgestao-releases/releases/latest";
@@ -152,6 +152,144 @@ async function flattenPdf(bytes) {
     source?.destroy();
     library.destroy();
   }
+}
+const name = pdfLib.PDFName.of;
+const number$3 = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+const readStream = (stream) => Buffer.from(pdfLib.decodePDFRawStream(stream).decode()).toString("latin1");
+const identity = () => [1, 0, 0, 1, 0, 0];
+function multiply(a, b) {
+  return [
+    a[0] * b[0] + a[2] * b[1],
+    a[1] * b[0] + a[3] * b[1],
+    a[0] * b[2] + a[2] * b[3],
+    a[1] * b[2] + a[3] * b[3],
+    a[0] * b[4] + a[2] * b[5] + a[4],
+    a[1] * b[4] + a[3] * b[5] + a[5]
+  ];
+}
+const translate = (m, x, y) => multiply(m, [1, 0, 0, 1, x, y]);
+const pdfNumber = (n) => Number(n.toFixed(9)).toFixed(9).replace(/\.?0+$/, "") || "0";
+const invalid = () => new Error("Não foi possível converter as letras do PDF em curvas.");
+function loadType3(font) {
+  const matrix = font.lookup(name("FontMatrix"), pdfLib.PDFArray).asArray().map((n) => {
+    if (!(n instanceof pdfLib.PDFNumber)) throw invalid();
+    return n.asNumber();
+  });
+  if (matrix.length !== 6) throw invalid();
+  const enc = font.lookup(name("Encoding"), pdfLib.PDFDict).lookup(name("Differences"), pdfLib.PDFArray);
+  const chars = font.lookup(name("CharProcs"), pdfLib.PDFDict);
+  const codes = /* @__PURE__ */ new Map();
+  let index = 0;
+  for (const entry of enc.asArray()) {
+    if (entry instanceof pdfLib.PDFNumber) index = entry.asNumber();
+    else if (entry instanceof pdfLib.PDFName) codes.set(index++, entry);
+    else throw invalid();
+  }
+  const cache = /* @__PURE__ */ new Map();
+  return {
+    matrix,
+    glyph(code) {
+      const key = codes.get(code);
+      if (!key) throw invalid();
+      const cached2 = cache.get(key);
+      if (cached2) return cached2;
+      const object2 = chars.lookup(key);
+      if (!(object2 instanceof pdfLib.PDFRawStream)) throw invalid();
+      const stream = readStream(object2);
+      const match = /^\s*([^\s]+)\s+(?:[^\s]+\s+){1,5}d[01]\s*([\s\S]*)$/.exec(stream);
+      if (!match || !number$3.test(match[1])) throw invalid();
+      const path = match[2].trim();
+      const supported = /^(?:m|l|c|v|y|h|re|f\*?|S|s|B\*?|b\*?|n|w|J|j|M)$/;
+      if (path && path.split(/\s+/).some((token) => !number$3.test(token) && !supported.test(token))) throw invalid();
+      const glyph = { width: Number(match[1]), path };
+      cache.set(key, glyph);
+      return glyph;
+    }
+  };
+}
+function outlineText(block, fonts) {
+  const selected = [...block.matchAll(/\/(\S+)\s+([\d.]+)\s+Tf\b/g)];
+  if (!selected.some((m) => fonts.has(m[1]))) return `BT${block}ET`;
+  const tokens = block.trim().match(/<[^>]*>|[^\s<>]+/g) ?? [];
+  let font, size = 0;
+  let line = identity(), text3 = identity();
+  const args = [], output = [];
+  const take = (count) => {
+    if (args.length !== count || args.some((a) => !number$3.test(a))) throw invalid();
+    return args.splice(0).map(Number);
+  };
+  for (const token of tokens) {
+    switch (token) {
+      case "Tf": {
+        const [key, value] = args.splice(0);
+        font = key?.startsWith("/") ? fonts.get(key.slice(1)) : void 0;
+        size = Number(value);
+        if (!font || !Number.isFinite(size)) throw invalid();
+        break;
+      }
+      case "Tm":
+        line = text3 = take(6);
+        break;
+      case "Td": {
+        const [x, y] = take(2);
+        line = text3 = translate(line, x, y);
+        break;
+      }
+      case "Tj": {
+        const [hex, extra] = args.splice(0);
+        if (!font || extra !== void 0 || !hex || !/^<(?:[\da-f]{2})*>$/i.test(hex)) throw invalid();
+        for (const code of Buffer.from(hex.slice(1, -1), "hex")) {
+          const glyph = font.glyph(code);
+          if (glyph.path) {
+            const transform2 = multiply(multiply(text3, [size, 0, 0, size, 0, 0]), font.matrix);
+            output.push(`q
+${transform2.map(pdfNumber).join(" ")} cm
+${glyph.path}
+Q`);
+          }
+          text3 = translate(text3, glyph.width * font.matrix[0] * size, glyph.width * font.matrix[1] * size);
+        }
+        break;
+      }
+      default:
+        if (!number$3.test(token) && !/^[/<]/.test(token)) throw invalid();
+        args.push(token);
+    }
+  }
+  if (args.length) throw invalid();
+  return output.join("\n");
+}
+async function outlinePdf(bytes) {
+  const source = await pdfLib.PDFDocument.load(bytes, { updateMetadata: false });
+  for (const page of source.getPages()) {
+    const resources = page.node.Resources();
+    const fontDict = resources?.lookupMaybe(name("Font"), pdfLib.PDFDict);
+    if (!fontDict) continue;
+    const fonts = /* @__PURE__ */ new Map();
+    for (const key of fontDict.keys()) {
+      const font = fontDict.lookup(key, pdfLib.PDFDict);
+      if (font.lookupMaybe(name("Subtype"), pdfLib.PDFName)?.asString() === "/Type3") fonts.set(key.decodeText(), loadType3(font));
+    }
+    if (!fonts.size) continue;
+    const contents = page.node.Contents();
+    const streams = contents instanceof pdfLib.PDFArray ? contents.asArray().map((ref) => source.context.lookup(ref)) : [contents];
+    const content = streams.map((stream) => {
+      if (!(stream instanceof pdfLib.PDFRawStream)) throw invalid();
+      return readStream(stream);
+    }).join("\n");
+    const outlined = content.replace(/\bBT\b([\s\S]*?)\bET\b/g, (_, block) => outlineText(block, fonts));
+    const localResources = resources.clone();
+    const localFonts = fontDict.clone();
+    for (const key of fonts.keys()) localFonts.delete(name(key));
+    localResources.set(name("Font"), localFonts);
+    page.node.set(name("Resources"), localResources);
+    page.node.set(name("Contents"), source.context.register(source.context.flateStream(Buffer.from(outlined, "latin1"))));
+  }
+  const result = await pdfLib.PDFDocument.create();
+  for (const page of await result.copyPages(source, source.getPageIndices())) result.addPage(page);
+  const title = source.getTitle();
+  if (title) result.setTitle(title);
+  return result.save({ useObjectStreams: false });
 }
 /*!
  *  decimal.js v10.6.0
@@ -2604,12 +2742,12 @@ function merge(a, b) {
   });
   return clone(a, def);
 }
-function partial(Class, schema, mask, name = "partial") {
+function partial(Class, schema, mask, name2 = "partial") {
   const currDef = schema._zod.def;
   const checks = currDef.checks;
   const hasChecks = checks && checks.length > 0;
   if (hasChecks) {
-    throw new Error(`.${name}() cannot be used on object schemas containing refinements`);
+    throw new Error(`.${name2}() cannot be used on object schemas containing refinements`);
   }
   const selected = mask ? new Set(maskedKeys(schema, mask)) : void 0;
   const newShape = {};
@@ -2890,7 +3028,7 @@ function newError(Definition) {
   }
   return new Definition();
 }
-function $constructor(name, initializer2, proto, params) {
+function $constructor(name2, initializer2, proto, params) {
   const zodProto = {};
   function Internals(def) {
     this.def = def;
@@ -2908,10 +3046,10 @@ function $constructor(name, initializer2, proto, params) {
       } finally {
         _zodDesc.value = void 0;
       }
-    } else if (inst._zod.traits.has(name)) {
+    } else if (inst._zod.traits.has(name2)) {
       return;
     }
-    inst._zod.traits.add(name);
+    inst._zod.traits.add(name2);
     initializer2(inst, def);
     if (initialized) {
       const own2 = Object.getPrototypeOf(inst);
@@ -2937,7 +3075,7 @@ function $constructor(name, initializer2, proto, params) {
   const Parent = params?.Parent ?? Object;
   class Definition extends Parent {
   }
-  Object.defineProperty(Definition, "name", { value: name });
+  Object.defineProperty(Definition, "name", { value: name2 });
   function _(def) {
     const inst = params?.Parent ? newError(Definition) : this;
     init(inst, def);
@@ -2958,10 +3096,10 @@ function $constructor(name, initializer2, proto, params) {
     value: (inst) => {
       if (params?.Parent && inst instanceof params.Parent)
         return true;
-      return inst?._zod?.traits?.has(name);
+      return inst?._zod?.traits?.has(name2);
     }
   });
-  Object.defineProperty(_, "name", { value: name });
+  Object.defineProperty(_, "name", { value: name2 });
   return _;
 }
 class $ZodAsyncError extends Error {
@@ -2970,8 +3108,8 @@ class $ZodAsyncError extends Error {
   }
 }
 class $ZodEncodeError extends Error {
-  constructor(name) {
-    super(`Encountered unidirectional transform during encode: ${name}`);
+  constructor(name2) {
+    super(`Encountered unidirectional transform during encode: ${name2}`);
     this.name = "ZodEncodeError";
   }
 }
@@ -8550,24 +8688,24 @@ function openExternalSafe(url) {
   } catch {
   }
 }
-const vaultFile = (name) => node_path.join(electron.app.getPath("userData"), "vault", name + ".bin");
+const vaultFile = (name2) => node_path.join(electron.app.getPath("userData"), "vault", name2 + ".bin");
 const hasProtectedStorage = () => electron.safeStorage.isEncryptionAvailable() && (process.platform !== "linux" || electron.safeStorage.getSelectedStorageBackend() !== "basic_text");
-function vaultSet(value, name = "session") {
+function vaultSet(value, name2 = "session") {
   if (!hasProtectedStorage()) return false;
   node_fs.mkdirSync(node_path.join(electron.app.getPath("userData"), "vault"), { recursive: true });
-  node_fs.writeFileSync(vaultFile(name), electron.safeStorage.encryptString(value), { mode: 384 });
+  node_fs.writeFileSync(vaultFile(name2), electron.safeStorage.encryptString(value), { mode: 384 });
   return true;
 }
-function vaultGet(name = "session") {
+function vaultGet(name2 = "session") {
   try {
-    if (!hasProtectedStorage() || !node_fs.existsSync(vaultFile(name))) return null;
-    return electron.safeStorage.decryptString(node_fs.readFileSync(vaultFile(name)));
+    if (!hasProtectedStorage() || !node_fs.existsSync(vaultFile(name2))) return null;
+    return electron.safeStorage.decryptString(node_fs.readFileSync(vaultFile(name2)));
   } catch {
     return null;
   }
 }
-function vaultClear(name = "session") {
-  node_fs.rmSync(vaultFile(name), { force: true });
+function vaultClear(name2 = "session") {
+  node_fs.rmSync(vaultFile(name2), { force: true });
 }
 electron.ipcMain.handle("app:info", () => ({
   version: electron.app.getVersion(),
@@ -8650,7 +8788,7 @@ async function withDocumentWindow(html, fn) {
   }
 }
 const safeName = (n) => String(n ?? "documento").replace(/[^\w. -]+/g, "_").slice(0, 80);
-electron.ipcMain.handle("doc:save-pdf", async (e, html, filename, flatten) => {
+electron.ipcMain.handle("doc:save-pdf", async (e, html, filename, mode) => {
   assertTrustedSender(e);
   const data = await withDocumentWindow(
     html,
@@ -8662,7 +8800,8 @@ electron.ipcMain.handle("doc:save-pdf", async (e, html, filename, flatten) => {
     filters: [{ name: "PDF", extensions: ["pdf"] }]
   });
   if (target.canceled || !target.filePath) return null;
-  node_fs.writeFileSync(target.filePath, flatten === true ? await flattenPdf(data) : data);
+  const pdf = mode === "curves" ? await outlinePdf(data) : mode === true ? await flattenPdf(data) : data;
+  node_fs.writeFileSync(target.filePath, pdf);
   return target.filePath;
 });
 const prefsFile = () => node_path.join(electron.app.getPath("userData"), "prefs.json");
@@ -8694,17 +8833,17 @@ electron.ipcMain.handle("printers:list", async (e) => {
 });
 electron.ipcMain.handle("doc:print", async (e, html, printer) => {
   assertTrustedSender(e);
-  const name = typeof printer === "string" && printer ? printer : void 0;
-  if (name) {
+  const name2 = typeof printer === "string" && printer ? printer : void 0;
+  if (name2) {
     const known = await e.sender.getPrintersAsync();
-    if (!known.some((p) => p.name === name)) return { ok: false, error: "PRINTER_UNAVAILABLE" };
+    if (!known.some((p) => p.name === name2)) return { ok: false, error: "PRINTER_UNAVAILABLE" };
   }
   try {
     return await withDocumentWindow(
       html,
       (w) => new Promise((resolve) => {
         w.webContents.print(
-          { silent: Boolean(name), deviceName: name, printBackground: true, pageSize: "A4", margins: { marginType: "none" } },
+          { silent: Boolean(name2), deviceName: name2, printBackground: true, pageSize: "A4", margins: { marginType: "none" } },
           (success, reason) => resolve(success ? { ok: true } : { ok: false, error: reason || "PRINT_FAILED" })
         );
       })

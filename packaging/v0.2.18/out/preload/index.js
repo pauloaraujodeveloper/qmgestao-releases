@@ -12,7 +12,7 @@ const api = {
     }
   },
   doc: {
-    savePdf: (html, filename, flatten) => electron.ipcRenderer.invoke("doc:save-pdf", html, filename, flatten),
+    savePdf: (html, filename, mode) => electron.ipcRenderer.invoke("doc:save-pdf", html, filename, mode),
     print: (html, printer) => electron.ipcRenderer.invoke("doc:print", html, printer)
   },
   printers: {
