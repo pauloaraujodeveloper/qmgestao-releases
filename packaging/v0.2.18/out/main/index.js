@@ -1349,17 +1349,17 @@ var divide = /* @__PURE__ */ (function() {
   };
 })();
 function finalise(x, sd, rm, isTruncated) {
-  var digits2, i, j, k, rd, roundUp, w, xd, xdi, Ctor = x.constructor;
+  var digits, i, j, k, rd, roundUp, w, xd, xdi, Ctor = x.constructor;
   out: if (sd != null) {
     xd = x.d;
     if (!xd) return x;
-    for (digits2 = 1, k = xd[0]; k >= 10; k /= 10) digits2++;
-    i = sd - digits2;
+    for (digits = 1, k = xd[0]; k >= 10; k /= 10) digits++;
+    i = sd - digits;
     if (i < 0) {
       i += LOG_BASE;
       j = sd;
       w = xd[xdi = 0];
-      rd = w / mathpow(10, digits2 - j - 1) % 10 | 0;
+      rd = w / mathpow(10, digits - j - 1) % 10 | 0;
     } else {
       xdi = Math.ceil((i + 1) / LOG_BASE);
       k = xd.length;
@@ -1367,7 +1367,7 @@ function finalise(x, sd, rm, isTruncated) {
         if (isTruncated) {
           for (; k++ <= xdi; ) xd.push(0);
           w = rd = 0;
-          digits2 = 1;
+          digits = 1;
           i %= LOG_BASE;
           j = i - LOG_BASE + 1;
         } else {
@@ -1375,15 +1375,15 @@ function finalise(x, sd, rm, isTruncated) {
         }
       } else {
         w = k = xd[xdi];
-        for (digits2 = 1; k >= 10; k /= 10) digits2++;
+        for (digits = 1; k >= 10; k /= 10) digits++;
         i %= LOG_BASE;
-        j = i - LOG_BASE + digits2;
-        rd = j < 0 ? 0 : w / mathpow(10, digits2 - j - 1) % 10 | 0;
+        j = i - LOG_BASE + digits;
+        rd = j < 0 ? 0 : w / mathpow(10, digits - j - 1) % 10 | 0;
       }
     }
-    isTruncated = isTruncated || sd < 0 || xd[xdi + 1] !== void 0 || (j < 0 ? w : w % mathpow(10, digits2 - j - 1));
+    isTruncated = isTruncated || sd < 0 || xd[xdi + 1] !== void 0 || (j < 0 ? w : w % mathpow(10, digits - j - 1));
     roundUp = rm < 4 ? (rd || isTruncated) && (rm == 0 || rm == (x.s < 0 ? 3 : 2)) : rd > 5 || rd == 5 && (rm == 4 || isTruncated || rm == 6 && // Check whether the digit to the left of the rounding digit is odd.
-    (i > 0 ? j > 0 ? w / mathpow(10, digits2 - j) : 0 : xd[xdi - 1]) % 10 & 1 || rm == (x.s < 0 ? 8 : 7));
+    (i > 0 ? j > 0 ? w / mathpow(10, digits - j) : 0 : xd[xdi - 1]) % 10 & 1 || rm == (x.s < 0 ? 8 : 7));
     if (sd < 1 || !xd[0]) {
       xd.length = 0;
       if (roundUp) {
@@ -1402,7 +1402,7 @@ function finalise(x, sd, rm, isTruncated) {
     } else {
       xd.length = xdi + 1;
       k = mathpow(10, LOG_BASE - i);
-      xd[xdi] = j > 0 ? (w / mathpow(10, digits2 - j) % mathpow(10, j) | 0) * k : 0;
+      xd[xdi] = j > 0 ? (w / mathpow(10, digits - j) % mathpow(10, j) | 0) * k : 0;
     }
     if (roundUp) {
       for (; ; ) {
@@ -1461,8 +1461,8 @@ function finiteToString(x, isExp, sd) {
   }
   return str;
 }
-function getBase10Exponent(digits2, e) {
-  var w = digits2[0];
+function getBase10Exponent(digits, e) {
+  var w = digits[0];
   for (e *= LOG_BASE; w >= 10; w /= 10) e++;
   return e;
 }
@@ -1478,12 +1478,12 @@ function getPi(Ctor, sd, rm) {
   if (sd > PI_PRECISION) throw Error(precisionLimitExceeded);
   return finalise(new Ctor(PI), sd, rm, true);
 }
-function getPrecision(digits2) {
-  var w = digits2.length - 1, len = w * LOG_BASE + 1;
-  w = digits2[w];
+function getPrecision(digits) {
+  var w = digits.length - 1, len = w * LOG_BASE + 1;
+  w = digits[w];
   if (w) {
     for (; w % 10 == 0; w /= 10) len--;
-    for (w = digits2[0]; w >= 10; w /= 10) len++;
+    for (w = digits[0]; w >= 10; w /= 10) len++;
   }
   return len;
 }
@@ -8238,29 +8238,6 @@ function number(params) {
 }
 Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 new Decimal(0);
-var digits = (s) => s.replace(/\D/g, "");
-function isValidCpf(v) {
-  const d = digits(v);
-  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
-  const calc = (len) => {
-    let sum2 = 0;
-    for (let i = 0; i < len; i++) sum2 += Number(d[i]) * (len + 1 - i);
-    const r = sum2 * 10 % 11;
-    return r === 10 ? 0 : r;
-  };
-  return calc(9) === Number(d[9]) && calc(10) === Number(d[10]);
-}
-function isValidCnpj(v) {
-  const d = digits(v);
-  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
-  const calc = (len) => {
-    const w = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const sum2 = w.reduce((a, wi, i) => a + Number(d[i]) * wi, 0);
-    const r = sum2 % 11;
-    return r < 2 ? 0 : 11 - r;
-  };
-  return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
-}
 var ROLES = ["ADMIN", "SELLER", "PRODUCTION"];
 var password = string().min(6, "A senha tem no mínimo 6 caracteres").max(128);
 var email = string().trim().toLowerCase().email("Informe um e-mail válido");
@@ -8337,11 +8314,6 @@ object({
   address: addressSchema,
   notes: optionalText(2e3),
   force: boolean().optional()
-}).superRefine((c, ctx) => {
-  if (c.document) {
-    const ok = c.type === "PF" ? isValidCpf(c.document) : isValidCnpj(c.document);
-    if (!ok) ctx.addIssue({ code: "custom", path: ["document"], message: c.type === "PF" ? "CPF inválido" : "CNPJ inválido" });
-  }
 });
 var ITEM_KINDS = ["PRODUCT", "SERVICE"];
 object({
@@ -8360,7 +8332,7 @@ object({
 object({
   name: string().trim().min(2, "Informe o nome").max(120),
   phone: optionalText(30),
-  commissionPct: percentSchema,
+  commissionPct: preprocess((value) => value === "" ? null : value, percentSchema.nullable().optional()),
   active: boolean().optional(),
   userId: string().uuid().nullable().optional()
 });
