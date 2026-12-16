@@ -8332,7 +8332,7 @@ object({
 object({
   name: string().trim().min(2, "Informe o nome").max(120),
   phone: optionalText(30),
-  commissionPct: percentSchema,
+  commissionPct: preprocess((value) => value === "" ? null : value, percentSchema.nullable().optional()),
   active: boolean().optional(),
   userId: string().uuid().nullable().optional()
 });
