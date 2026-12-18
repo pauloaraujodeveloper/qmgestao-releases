@@ -8517,6 +8517,8 @@ object({
   discountPct: percentSchema.nullable().optional(),
   discountValue: moneySchema.nullable().optional(),
   freightValue: moneySchema.nullable().optional(),
+  freightZip: string().trim().max(9).transform((value) => value || null).nullable().optional().refine((value) => value == null || /^\d{5}-?\d{3}$/.test(value), "CEP de entrega inválido"),
+  freightAddress: text(300),
   validUntil: isoDate.nullable().optional(),
   deliveryTerm: text(200),
   paymentTerms: text(300),
@@ -8638,7 +8640,7 @@ function applyCsp() {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self' data:",
-    `connect-src 'self' ${new URL(API_URL).origin}`,
+    `connect-src 'self' ${new URL(API_URL).origin} https://viacep.com.br`,
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'"
