@@ -3431,6 +3431,10 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
+    .lg\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
     .lg\:grid-cols-\[minmax\(0\,1fr\)_minmax\(15rem\,36\%\)\] {
       grid-template-columns: minmax(0, 1fr) minmax(15rem, 36%);
     }
